@@ -582,8 +582,8 @@ function App() {
       unsubMail();
     };
   }, []);
-
-  useEffect(() => {
+const cleanForFirestore = (value) => JSON.parse(JSON.stringify(value));
+useEffect(() => {
     if (!cloudReady) return;
     setDoc(doc(db, "portalState", "students"), { items: students }, { merge: true }).catch((err) => console.error("Firestore error:", err));
   }, [students, cloudReady]);
