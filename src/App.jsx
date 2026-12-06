@@ -567,13 +567,12 @@ function App() {
 }, []);
 
 useEffect(() => {
-  setDoc(doc(db, "portalState", "students"), { items: students }, { merge: true }).catch(() => {});
+  setDoc(doc(db, "portalState", "students"), { items: students }, { merge: true }).catch((err) => console.error("Firestore error:", err));
 }, [students]);
 
 useEffect(() => {
-  setDoc(doc(db, "portalState", "chat"), { items: chatMessages }, { merge: true }).catch(() => {});
+  setDoc(doc(db, "portalState", "chat"), { items: chatMessages }, { merge: true }).catch((err) => console.error("Firestore error:", err));
 }, [chatMessages]);
-
 
 
   useEffect(() => {
