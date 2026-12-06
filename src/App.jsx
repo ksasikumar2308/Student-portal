@@ -583,26 +583,42 @@ function App() {
     };
   }, []);
 const cleanForFirestore = (value) => JSON.parse(JSON.stringify(value));
+
 useEffect(() => {
-    if (!cloudReady) return;
-    setDoc(doc(db, "portalState", "students"), { items: students }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-  }, [students, cloudReady]);
+  if (!cloudReady) return;
+  try {
+    setDoc(doc(db, "portalState", "students"), { items: cleanForFirestore(students) }, { merge: true }).catch((err) => console.error("Firestore error:", err));
+  } catch (err) {
+    console.error("Firestore sync error:", err);
+  }
+}, [students, cloudReady]);
 
-  useEffect(() => {
-    if (!cloudReady) return;
-    setDoc(doc(db, "portalState", "chat"), { items: chatMessages }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-  }, [chatMessages, cloudReady]);
+useEffect(() => {
+  if (!cloudReady) return;
+  try {
+    setDoc(doc(db, "portalState", "chat"), { items: cleanForFirestore(chatMessages) }, { merge: true }).catch((err) => console.error("Firestore error:", err));
+  } catch (err) {
+    console.error("Firestore sync error:", err);
+  }
+}, [chatMessages, cloudReady]);
 
-  useEffect(() => {
-    if (!cloudReady) return;
-    setDoc(doc(db, "portalState", "users"), { items: users }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-  }, [users, cloudReady]);
+useEffect(() => {
+  if (!cloudReady) return;
+  try {
+    setDoc(doc(db, "portalState", "users"), { items: cleanForFirestore(users) }, { merge: true }).catch((err) => console.error("Firestore error:", err));
+  } catch (err) {
+    console.error("Firestore sync error:", err);
+  }
+}, [users, cloudReady]);
 
-  useEffect(() => {
-    if (!cloudReady) return;
-    setDoc(doc(db, "portalState", "mail"), { items: mailNotices }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-  }, [mailNotices, cloudReady]);
-
+useEffect(() => {
+  if (!cloudReady) return;
+  try {
+    setDoc(doc(db, "portalState", "mail"), { items: cleanForFirestore(mailNotices) }, { merge: true }).catch((err) => console.error("Firestore error:", err));
+  } catch (err) {
+    console.error("Firestore sync error:", err);
+  }
+}, [mailNotices, cloudReady]);
 
   useEffect(() => {
     try {
