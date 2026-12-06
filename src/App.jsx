@@ -547,32 +547,61 @@ function App() {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
+  const [cloudReady, setCloudReady] = useState(false);
+
   useEffect(() => {
-  const unsubStudents = onSnapshot(doc(db, "portalState", "students"), (snap) => {
-    if (snap.exists() && Array.isArray(snap.data().items)) {
-      setStudents(snap.data().items);
-    }
-  });
+    const unsubStudents = onSnapshot(doc(db, "portalState", "students"), (snap) => {
+      if (snap.exists() && Array.isArray(snap.data().items)) {
+        setStudents(snap.data().items);
+      }
+      setCloudReady(true);
+    });
 
-  const unsubChat = onSnapshot(doc(db, "portalState", "chat"), (snap) => {
-    if (snap.exists() && Array.isArray(snap.data().items)) {
-      setChatMessages(snap.data().items);
-    }
-  });
+    const unsubChat = onSnapshot(doc(db, "portalState", "chat"), (snap) => {
+      if (snap.exists() && Array.isArray(snap.data().items)) {
+        setChatMessages(snap.data().items);
+      }
+    });
 
-  return () => {
-    unsubStudents();
-    unsubChat();
-  };
-}, []);
+    const unsubUsers = onSnapshot(doc(db, "portalState", "users"), (snap) => {
+      if (snap.exists() && Array.isArray(snap.data().items)) {
+        setUsers(normalizeUsers(snap.data().items));
+      }
+    });
 
-useEffect(() => {
-  setDoc(doc(db, "portalState", "students"), { items: students }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-}, [students]);
+    const unsubMail = onSnapshot(doc(db, "portalState", "mail"), (snap) => {
+      if (snap.exists() && Array.isArray(snap.data().items)) {
+        setMailNotices(snap.data().items);
+      }
+    });
 
-useEffect(() => {
-  setDoc(doc(db, "portalState", "chat"), { items: chatMessages }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-}, [chatMessages]);
+    return () => {
+      unsubStudents();
+      unsubChat();
+      unsubUsers();
+      unsubMail();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cloudReady) return;
+    setDoc(doc(db, "portalState", "students"), { items: students }, { merge: true }).catch((err) => console.error("Firestore error:", err));
+  }, [students, cloudReady]);
+
+  useEffect(() => {
+    if (!cloudReady) return;
+    setDoc(doc(db, "portalState", "chat"), { items: chatMessages }, { merge: true }).catch((err) => console.error("Firestore error:", err));
+  }, [chatMessages, cloudReady]);
+
+  useEffect(() => {
+    if (!cloudReady) return;
+    setDoc(doc(db, "portalState", "users"), { items: users }, { merge: true }).catch((err) => console.error("Firestore error:", err));
+  }, [users, cloudReady]);
+
+  useEffect(() => {
+    if (!cloudReady) return;
+    setDoc(doc(db, "portalState", "mail"), { items: mailNotices }, { merge: true }).catch((err) => console.error("Firestore error:", err));
+  }, [mailNotices, cloudReady]);
 
 
   useEffect(() => {
