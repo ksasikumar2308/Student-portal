@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import './App.css';
+import { db } from "./firebase";
+import { collection, doc, setDoc, onSnapshot } from "firebase/firestore";
 
 const STORAGE_KEY = 'student_portal_records_v9';
 const USERS_KEY = 'student_portal_users_v9';
@@ -544,6 +546,35 @@ function App() {
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
+
+  useEffect(() => {
+  const unsubStudents = onSnapshot(doc(db, "portalState", "students"), (snap) => {
+    if (snap.exists() && Array.isArray(snap.data().items)) {
+      setStudents(snap.data().items);
+    }
+  });
+
+  const unsubChat = onSnapshot(doc(db, "portalState", "chat"), (snap) => {
+    if (snap.exists() && Array.isArray(snap.data().items)) {
+      setChatMessages(snap.data().items);
+    }
+  });
+
+  return () => {
+    unsubStudents();
+    unsubChat();
+  };
+}, []);
+
+useEffect(() => {
+  setDoc(doc(db, "portalState", "students"), { items: students }, { merge: true }).catch(() => {});
+}, [students]);
+
+useEffect(() => {
+  setDoc(doc(db, "portalState", "chat"), { items: chatMessages }, { merge: true }).catch(() => {});
+}, [chatMessages]);
+
+
 
   useEffect(() => {
     try {
