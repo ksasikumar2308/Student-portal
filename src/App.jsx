@@ -328,19 +328,22 @@ const initialUsers = [
 
 const initialStudents = [];
 
-function normalizeUsers(list) {
-  return list.map((u) => ({
-    ...u,
-    role: u.role === 'teacher' ? 'tutor' : u.role,
-  }));
+function safeLower(val) {
+  return typeof val === 'string' ? val.trim().toLowerCase() : '';
 }
 
-function normalizeSession(user) {
-  if (!user) return null;
-  return {
-    ...user,
-    role: user.role === 'teacher' ? 'tutor' : user.role,
-  };
+function normalizeUsers(list) {
+  if (!Array.isArray(list)) return initialUsers;
+  const cleaned = list
+    .filter((u) => u && typeof u === 'object' && safeLower(u.email))
+    .map((u) => ({
+      id: u.id ?? Date.now() + Math.random(),
+      name: typeof u.name === 'string' && u.name.trim() ? u.name.trim() : 'User',
+      email: safeLower(u.email),
+      password: typeof u.password === 'string' ? u.password : '',
+      role: u.role === 'teacher' ? 'tutor' : u.role || 'student',
+    }));
+  return cleaned.length > 0 ? cleaned : initialUsers;
 }
 
 function App() {
@@ -705,8 +708,7 @@ useEffect(() => {
     resetAuthMessages();
     refreshAuthCaptcha();
   };
-
-  const handleSignUp = (e) => {
+const handleSignUp = (e) => {
     e.preventDefault();
     resetAuthMessages();
 
@@ -737,7 +739,7 @@ useEffect(() => {
 
     const cleanEmail = emailCheck.email;
     const emailAlreadyExists = users.some(
-      (u) => u.email.toLowerCase() === cleanEmail
+      (u) => safeLower(u?.email) === cleanEmail
     );
     if (emailAlreadyExists) {
       setAuthError(
@@ -759,7 +761,9 @@ useEffect(() => {
     clearStudentEntryForm(newStudent);
     setNewAccountEmail(cleanEmail);
     setNewAccountPassword('');
-    setMailRecipientEmail(users.find((u) => u.role === 'tutor')?.email || '');
+    setMailRecipientEmail(
+      users.find((u) => u?.role === 'tutor' && safeLower(u?.email))?.email || ''
+    );
     setAuthName('');
     setAuthEmail('');
     setAuthPassword('');
@@ -784,7 +788,7 @@ useEffect(() => {
 
     const cleanEmail = emailCheck.email;
     const matchedUser = users.find(
-      (u) => u.email.toLowerCase() === cleanEmail && u.password === authPassword
+      (u) => safeLower(u?.email) === cleanEmail && u?.password === authPassword
     );
 
     if (!matchedUser) {
@@ -800,7 +804,7 @@ useEffect(() => {
     setNewAccountPassword('');
     setMailRecipientEmail(
       normalizedUser.role === 'student'
-        ? users.find((u) => u.role === 'tutor')?.email || ''
+        ? users.find((u) => u?.role === 'tutor' && safeLower(u?.email))?.email || ''
         : ''
     );
     setAuthEmail('');
