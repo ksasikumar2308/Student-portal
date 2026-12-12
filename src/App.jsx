@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import './App.css';
-import { db } from "./firebase";
-import { collection, doc, setDoc, onSnapshot } from "firebase/firestore";
+import { db } from './firebase';
+import { doc, setDoc, onSnapshot } from 'firebase/firestore';
 
 const STORAGE_KEY = 'student_portal_records_v9';
 const USERS_KEY = 'student_portal_users_v9';
@@ -10,7 +10,6 @@ const CHAT_KEY = 'student_portal_study_chat_v6';
 const MAIL_LOG_KEY = 'student_portal_mail_log_v5';
 const PW_REQ_KEY = 'student_portal_pw_requests_v5';
 
-// College departments
 const DEPARTMENT_SUGGESTIONS = [
   'Computer Science (CS)',
   'Information Technology (IT)',
@@ -23,7 +22,6 @@ const DEPARTMENT_SUGGESTIONS = [
   'Computer Applications (BCA)',
 ];
 
-// College classes / year options (no section)
 const CLASS_SUGGESTIONS = [
   'I Year',
   'II Year',
@@ -44,7 +42,6 @@ const FOUR_YEAR_CLASSES = [
   'IV Year',
 ];
 
-// Year options mapped per department so selecting a department suggests suitable years
 const YEARS_BY_DEPARTMENT = {
   'Computer Science (CS)': FOUR_YEAR_CLASSES,
   'Information Technology (IT)': FOUR_YEAR_CLASSES,
@@ -112,7 +109,6 @@ function getYearsForDepartment(deptValue, courseValue = '') {
   return CLASS_SUGGESTIONS;
 }
 
-// Courses mapped per department so selecting a department shows matching courses
 const COURSES_BY_DEPARTMENT = {
   'Computer Science (CS)': [
     'B.E Computer Science (Engineering)',
@@ -149,7 +145,6 @@ const COURSES_BY_DEPARTMENT = {
   ],
 };
 
-// All engineering, arts, commerce, science & computer college courses
 const ALL_COURSE_SUGGESTIONS = [
   'B.E Computer Science (Engineering)',
   'B.Tech Information Technology (Engineering)',
@@ -179,10 +174,9 @@ function getCoursesForDepartment(deptValue) {
   return matched.length > 0 ? matched : ALL_COURSE_SUGGESTIONS;
 }
 
-// Separate college academic activity options
 const ACTIVITY_SUGGESTIONS = [
   'Assignment',
-  ' Record Notes',
+  'Record Notes',
   'Subject Notes',
   'Unit Test',
   'Mini Project',
@@ -250,6 +244,14 @@ const STUDY_KEYWORDS = [
 const LOWERCASE_EMAIL_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 const STRONG_PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{6,}$/;
 
+function safeLower(val) {
+  return typeof val === 'string' ? val.trim().toLowerCase() : '';
+}
+
+function cleanForFirestore(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
 function formatDateTimeNow() {
   const now = new Date();
   const datePart = now.toLocaleDateString([], {
@@ -265,7 +267,7 @@ function formatDateTimeNow() {
 }
 
 function validateEmailNoCapitals(rawValue) {
-  const trimmed = rawValue.trim();
+  const trimmed = String(rawValue || '').trim();
   if (!trimmed || /\s/.test(trimmed)) {
     return { ok: false, error: 'Please enter a valid Email ID without spaces.' };
   }
@@ -285,11 +287,11 @@ function validateEmailNoCapitals(rawValue) {
 }
 
 function isStrongPassword(value) {
-  return STRONG_PASSWORD_REGEX.test(value);
+  return STRONG_PASSWORD_REGEX.test(String(value || ''));
 }
 
 function isStudyText(text) {
-  const lower = text.toLowerCase();
+  const lower = String(text || '').toLowerCase();
   return STUDY_KEYWORDS.some((word) => lower.includes(word));
 }
 
@@ -328,22 +330,28 @@ const initialUsers = [
 
 const initialStudents = [];
 
-function safeLower(val) {
-  return typeof val === 'string' ? val.trim().toLowerCase() : '';
-}
-
 function normalizeUsers(list) {
   if (!Array.isArray(list)) return initialUsers;
   const cleaned = list
     .filter((u) => u && typeof u === 'object' && safeLower(u.email))
-    .map((u) => ({
-      id: u.id ?? Date.now() + Math.random(),
-      name: typeof u.name === 'string' && u.name.trim() ? u.name.trim() : 'User',
+    .map((u, idx) => ({
+      id: u.id ?? Date.now() + idx,
+      name:
+        typeof u.name === 'string' && u.name.trim() ? u.name.trim() : 'User',
       email: safeLower(u.email),
       password: typeof u.password === 'string' ? u.password : '',
       role: u.role === 'teacher' ? 'tutor' : u.role || 'student',
     }));
   return cleaned.length > 0 ? cleaned : initialUsers;
+}
+
+function normalizeSession(user) {
+  if (!user || typeof user !== 'object') return null;
+  return {
+    ...user,
+    email: safeLower(user.email),
+    role: user.role === 'teacher' ? 'tutor' : user.role || 'student',
+  };
 }
 
 function App() {
@@ -352,7 +360,9 @@ function App() {
       const saved = localStorage.getItem(USERS_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return parsed.length > 0 ? normalizeUsers(parsed) : initialUsers;
+        return Array.isArray(parsed) && parsed.length > 0
+          ? normalizeUsers(parsed)
+          : initialUsers;
       }
       return initialUsers;
     } catch {
@@ -439,13 +449,11 @@ function App() {
   const [editingChatId, setEditingChatId] = useState(null);
   const [editingChatText, setEditingChatText] = useState('');
 
-  // Tutor / Admin search, year/class filter, department filter & status filter
   const [searchTerm, setSearchTerm] = useState('');
   const [yearFilter, setYearFilter] = useState('All');
   const [deptFilter, setDeptFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
 
-  // Student / Tutor / Admin form state
   const [name, setName] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
   const [rollNo, setRollNo] = useState('');
@@ -487,6 +495,8 @@ function App() {
   const [mailFileKey, setMailFileKey] = useState(0);
   const [mailAlert, setMailAlert] = useState('');
   const [mailSuccess, setMailSuccess] = useState('');
+
+  const [cloudReady, setCloudReady] = useState(false);
 
   const closeAllDropdowns = () => {
     setShowDeptMenu(false);
@@ -550,29 +560,27 @@ function App() {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-  const [cloudReady, setCloudReady] = useState(false);
-
   useEffect(() => {
-    const unsubStudents = onSnapshot(doc(db, "portalState", "students"), (snap) => {
+    const unsubStudents = onSnapshot(doc(db, 'portalState', 'students'), (snap) => {
       if (snap.exists() && Array.isArray(snap.data().items)) {
         setStudents(snap.data().items);
       }
       setCloudReady(true);
     });
 
-    const unsubChat = onSnapshot(doc(db, "portalState", "chat"), (snap) => {
+    const unsubChat = onSnapshot(doc(db, 'portalState', 'chat'), (snap) => {
       if (snap.exists() && Array.isArray(snap.data().items)) {
         setChatMessages(snap.data().items);
       }
     });
 
-    const unsubUsers = onSnapshot(doc(db, "portalState", "users"), (snap) => {
+    const unsubUsers = onSnapshot(doc(db, 'portalState', 'users'), (snap) => {
       if (snap.exists() && Array.isArray(snap.data().items)) {
         setUsers(normalizeUsers(snap.data().items));
       }
     });
 
-    const unsubMail = onSnapshot(doc(db, "portalState", "mail"), (snap) => {
+    const unsubMail = onSnapshot(doc(db, 'portalState', 'mail'), (snap) => {
       if (snap.exists() && Array.isArray(snap.data().items)) {
         setMailNotices(snap.data().items);
       }
@@ -585,43 +593,58 @@ function App() {
       unsubMail();
     };
   }, []);
-const cleanForFirestore = (value) => JSON.parse(JSON.stringify(value));
 
-useEffect(() => {
-  if (!cloudReady) return;
-  try {
-    setDoc(doc(db, "portalState", "students"), { items: cleanForFirestore(students) }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-  } catch (err) {
-    console.error("Firestore sync error:", err);
-  }
-}, [students, cloudReady]);
+  useEffect(() => {
+    if (!cloudReady) return;
+    try {
+      setDoc(
+        doc(db, 'portalState', 'students'),
+        { items: cleanForFirestore(students) },
+        { merge: true }
+      ).catch((err) => console.error('Firestore error:', err));
+    } catch (err) {
+      console.error('Firestore sync error:', err);
+    }
+  }, [students, cloudReady]);
 
-useEffect(() => {
-  if (!cloudReady) return;
-  try {
-    setDoc(doc(db, "portalState", "chat"), { items: cleanForFirestore(chatMessages) }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-  } catch (err) {
-    console.error("Firestore sync error:", err);
-  }
-}, [chatMessages, cloudReady]);
+  useEffect(() => {
+    if (!cloudReady) return;
+    try {
+      setDoc(
+        doc(db, 'portalState', 'chat'),
+        { items: cleanForFirestore(chatMessages) },
+        { merge: true }
+      ).catch((err) => console.error('Firestore error:', err));
+    } catch (err) {
+      console.error('Firestore sync error:', err);
+    }
+  }, [chatMessages, cloudReady]);
 
-useEffect(() => {
-  if (!cloudReady) return;
-  try {
-    setDoc(doc(db, "portalState", "users"), { items: cleanForFirestore(users) }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-  } catch (err) {
-    console.error("Firestore sync error:", err);
-  }
-}, [users, cloudReady]);
+  useEffect(() => {
+    if (!cloudReady) return;
+    try {
+      setDoc(
+        doc(db, 'portalState', 'users'),
+        { items: cleanForFirestore(users) },
+        { merge: true }
+      ).catch((err) => console.error('Firestore error:', err));
+    } catch (err) {
+      console.error('Firestore sync error:', err);
+    }
+  }, [users, cloudReady]);
 
-useEffect(() => {
-  if (!cloudReady) return;
-  try {
-    setDoc(doc(db, "portalState", "mail"), { items: cleanForFirestore(mailNotices) }, { merge: true }).catch((err) => console.error("Firestore error:", err));
-  } catch (err) {
-    console.error("Firestore sync error:", err);
-  }
-}, [mailNotices, cloudReady]);
+  useEffect(() => {
+    if (!cloudReady) return;
+    try {
+      setDoc(
+        doc(db, 'portalState', 'mail'),
+        { items: cleanForFirestore(mailNotices) },
+        { merge: true }
+      ).catch((err) => console.error('Firestore error:', err));
+    } catch (err) {
+      console.error('Firestore sync error:', err);
+    }
+  }, [mailNotices, cloudReady]);
 
   useEffect(() => {
     try {
@@ -708,7 +731,8 @@ useEffect(() => {
     resetAuthMessages();
     refreshAuthCaptcha();
   };
-const handleSignUp = (e) => {
+
+  const handleSignUp = (e) => {
     e.preventDefault();
     resetAuthMessages();
 
@@ -823,15 +847,13 @@ const handleSignUp = (e) => {
     }
 
     if (!isStrongPassword(newPassword)) {
-      setAuthError(
-        'New password must include letters, numbers, and a symbol.'
-      );
+      setAuthError('New password must include letters, numbers, and a symbol.');
       return;
     }
 
     const cleanEmail = emailCheck.email;
     const matchedAccount = users.find(
-      (u) => u.email.toLowerCase() === cleanEmail
+      (u) => safeLower(u?.email) === cleanEmail
     );
 
     if (!matchedAccount) {
@@ -852,7 +874,7 @@ const handleSignUp = (e) => {
         newPassword,
         time: formatDateTimeNow(),
       },
-      ...prev.filter((r) => r.email !== cleanEmail),
+      ...prev.filter((r) => safeLower(r?.email) !== cleanEmail),
     ]);
 
     setAuthEmail('');
@@ -873,7 +895,7 @@ const handleSignUp = (e) => {
 
     setUsers((prev) =>
       prev.map((u) =>
-        u.email.toLowerCase() === req.email.toLowerCase()
+        safeLower(u?.email) === safeLower(req?.email)
           ? { ...u, password: req.newPassword }
           : u
       )
@@ -904,7 +926,7 @@ const handleSignUp = (e) => {
     }
 
     const cleanEmail = emailCheck.email;
-    const exists = users.some((u) => u.email.toLowerCase() === cleanEmail);
+    const exists = users.some((u) => safeLower(u?.email) === cleanEmail);
     if (exists) {
       setAdminTutorMsg('This Email ID is already registered.');
       return;
@@ -939,7 +961,7 @@ const handleSignUp = (e) => {
 
     const cleanNewEmail = emailCheck.email;
     const duplicate = users.some(
-      (u) => u.email.toLowerCase() === cleanNewEmail && u.id !== currentUser.id
+      (u) => safeLower(u?.email) === cleanNewEmail && u.id !== currentUser.id
     );
     if (duplicate) {
       setAccountMsg('That Email ID is already in use.');
@@ -951,13 +973,11 @@ const handleSignUp = (e) => {
       : currentUser.password;
 
     if (!isStrongPassword(finalPass)) {
-      setAccountMsg(
-        'Password must contain letters, numbers, and a symbol.'
-      );
+      setAccountMsg('Password must contain letters, numbers, and a symbol.');
       return;
     }
 
-    const oldEmail = currentUser.email.toLowerCase();
+    const oldEmail = safeLower(currentUser.email);
 
     setUsers((prev) =>
       prev.map((u) =>
@@ -976,9 +996,7 @@ const handleSignUp = (e) => {
       setStudentEmail(cleanNewEmail);
       setStudents((prev) =>
         prev.map((s) =>
-          s.email && s.email.toLowerCase() === oldEmail
-            ? { ...s, email: cleanNewEmail }
-            : s
+          safeLower(s?.email) === oldEmail ? { ...s, email: cleanNewEmail } : s
         )
       );
     }
@@ -1068,9 +1086,7 @@ const handleSignUp = (e) => {
   const handlePickRegisteredStudent = (selectedEmail) => {
     setStudentEmail(selectedEmail);
     const matched = users.find(
-      (u) =>
-        u.role === 'student' &&
-        u.email.toLowerCase() === selectedEmail.toLowerCase()
+      (u) => u?.role === 'student' && safeLower(u?.email) === safeLower(selectedEmail)
     );
     if (matched) {
       setName(matched.name);
@@ -1101,10 +1117,10 @@ const handleSignUp = (e) => {
     const cleanEmail = emailCheck.email;
 
     const isRegisteredStudent = users.some(
-      (u) => u.role === 'student' && u.email.toLowerCase() === cleanEmail
+      (u) => u?.role === 'student' && safeLower(u?.email) === cleanEmail
     );
     const duplicateRecord = students.some(
-      (s) => s.email && s.email.toLowerCase() === cleanEmail
+      (s) => safeLower(s?.email) === cleanEmail
     );
     if (duplicateRecord && !(isStaffUser && isRegisteredStudent)) {
       setFormAlert(
@@ -1114,7 +1130,7 @@ const handleSignUp = (e) => {
     }
 
     const duplicateRoll = students.some(
-      (s) => s.rollNo && s.rollNo.trim().toLowerCase() === cleanRoll.toLowerCase()
+      (s) => s?.rollNo && safeLower(s.rollNo) === safeLower(cleanRoll)
     );
     if (duplicateRoll) {
       setFormAlert(
@@ -1123,7 +1139,7 @@ const handleSignUp = (e) => {
       return;
     }
 
-    if (!isStaffUser && cleanEmail !== currentUser.email.toLowerCase()) {
+    if (!isStaffUser && cleanEmail !== safeLower(currentUser.email)) {
       setFormAlert(
         `Wrong Email ID: You must use your own registered Email ID (${currentUser.email}).`
       );
@@ -1176,7 +1192,7 @@ const handleSignUp = (e) => {
       course: cleanCourse,
       activity: cleanActivity,
       status: isStaffUser ? status : 'Pending',
-      photo: photoData,
+      photo: photoData || '',
       editRequested: false,
       editAllowed: false,
     };
@@ -1210,7 +1226,7 @@ const handleSignUp = (e) => {
       setMailNotices((prev) => [
         {
           id: Date.now(),
-          toEmail: student.email.toLowerCase(),
+          toEmail: safeLower(student.email),
           fromName: currentUser.name,
           subject: 'Edit Permission Granted',
           body: `${currentUser.name} approved edit permission for your study record (${student.rollNo}).`,
@@ -1270,8 +1286,8 @@ const handleSignUp = (e) => {
     const duplicateRoll = students.some(
       (s) =>
         s.id !== id &&
-        s.rollNo &&
-        s.rollNo.trim().toLowerCase() === cleanRoll.toLowerCase()
+        s?.rollNo &&
+        safeLower(s.rollNo) === safeLower(cleanRoll)
     );
     if (duplicateRoll) {
       setFormAlert(
@@ -1349,7 +1365,7 @@ const handleSignUp = (e) => {
         fromName: currentUser.name,
         subject: cleanSubject,
         body: cleanBody,
-        attachment: mailAttachment,
+        attachment: mailAttachment || null,
         time: formatDateTimeNow(),
         seen: false,
       },
@@ -1389,7 +1405,7 @@ const handleSignUp = (e) => {
       {
         id: Date.now(),
         senderId: currentUser.id,
-        senderEmail: currentUser.email.toLowerCase(),
+        senderEmail: safeLower(currentUser.email),
         senderName: currentUser.name,
         senderRole: currentUser.role,
         text,
@@ -1403,10 +1419,7 @@ const handleSignUp = (e) => {
     if (!currentUser) return false;
     if (currentUser.role === 'tutor' || currentUser.role === 'admin') return true;
     if (msg.senderId && msg.senderId === currentUser.id) return true;
-    if (
-      msg.senderEmail &&
-      msg.senderEmail.toLowerCase() === currentUser.email.toLowerCase()
-    ) {
+    if (msg.senderEmail && safeLower(msg.senderEmail) === safeLower(currentUser.email)) {
       return true;
     }
     return false;
@@ -1458,13 +1471,13 @@ const handleSignUp = (e) => {
   const isTutor = currentUser?.role === 'tutor';
   const isStaff = isAdmin || isTutor;
 
-  const tutorAccounts = users.filter((u) => u.role === 'tutor');
-  const registeredStudentAccounts = users.filter((u) => u.role === 'student');
+  const tutorAccounts = users.filter((u) => u?.role === 'tutor');
+  const registeredStudentAccounts = users.filter((u) => u?.role === 'student');
 
   const visiblePasswordRequests = isAdmin
     ? passwordRequests
     : isTutor
-    ? passwordRequests.filter((r) => r.role === 'student')
+    ? passwordRequests.filter((r) => r?.role === 'student')
     : [];
 
   const liveChatSuggestions =
@@ -1478,7 +1491,7 @@ const handleSignUp = (e) => {
     !currentUser || isStaff
       ? []
       : mailNotices.filter(
-          (n) => n.toEmail.toLowerCase() === currentUser.email.toLowerCase()
+          (n) => safeLower(n?.toEmail) === safeLower(currentUser.email)
         );
 
   const unseenAlertsCount = myStudentAlerts.filter((n) => !n.seen).length;
@@ -1488,7 +1501,7 @@ const handleSignUp = (e) => {
     if (!isStaff && currentUser) {
       setMailNotices((prev) =>
         prev.map((n) =>
-          n.toEmail.toLowerCase() === currentUser.email.toLowerCase()
+          safeLower(n?.toEmail) === safeLower(currentUser.email)
             ? { ...n, seen: true }
             : n
         )
@@ -1502,7 +1515,7 @@ const handleSignUp = (e) => {
   const availableDepartments = Array.from(
     new Set([
       ...DEPARTMENT_SUGGESTIONS,
-      ...students.map((s) => s.dept).filter(Boolean),
+      ...students.map((s) => s?.dept).filter(Boolean),
     ])
   );
 
@@ -1515,26 +1528,24 @@ const handleSignUp = (e) => {
         .filter((s) => {
           const q = searchTerm.toLowerCase();
           const matchesSearch =
-            s.name.toLowerCase().includes(q) ||
-            (s.email && s.email.toLowerCase().includes(q)) ||
-            s.rollNo.toLowerCase().includes(q) ||
-            (s.dept && s.dept.toLowerCase().includes(q)) ||
-            (s.className && s.className.toLowerCase().includes(q)) ||
-            s.course.toLowerCase().includes(q) ||
-            s.activity.toLowerCase().includes(q);
+            String(s?.name || '').toLowerCase().includes(q) ||
+            String(s?.email || '').toLowerCase().includes(q) ||
+            String(s?.rollNo || '').toLowerCase().includes(q) ||
+            String(s?.dept || '').toLowerCase().includes(q) ||
+            String(s?.className || '').toLowerCase().includes(q) ||
+            String(s?.course || '').toLowerCase().includes(q) ||
+            String(s?.activity || '').toLowerCase().includes(q);
           const matchesYear =
-            yearFilter === 'All' || s.className === yearFilter;
-          const matchesDept = deptFilter === 'All' || s.dept === deptFilter;
+            yearFilter === 'All' || s?.className === yearFilter;
+          const matchesDept = deptFilter === 'All' || s?.dept === deptFilter;
           const matchesStatus =
-            statusFilter === 'All' || s.status === statusFilter;
+            statusFilter === 'All' || s?.status === statusFilter;
           return matchesSearch && matchesYear && matchesDept && matchesStatus;
         })
-        .sort((a, b) => compareRollNumbers(a.rollNo, b.rollNo))
+        .sort((a, b) => compareRollNumbers(a?.rollNo, b?.rollNo))
     : students
-        .filter(
-          (s) => s.email && s.email.toLowerCase() === currentUser.email.toLowerCase()
-        )
-        .sort((a, b) => compareRollNumbers(a.rollNo, b.rollNo));
+        .filter((s) => safeLower(s?.email) === safeLower(currentUser.email))
+        .sort((a, b) => compareRollNumbers(a?.rollNo, b?.rollNo));
 
   if (!currentUser) {
     return (
@@ -1938,7 +1949,7 @@ const handleSignUp = (e) => {
                     <p>{n.body}</p>
                     {n.attachment && (
                       <div className="mail-attachment-preview">
-                        {n.attachment.type.startsWith('image/') ? (
+                        {n.attachment.type?.startsWith('image/') ? (
                           <img
                             src={n.attachment.dataUrl}
                             alt={n.attachment.name}
@@ -2338,7 +2349,7 @@ const handleSignUp = (e) => {
                   >
                     <option value="">Choose student option...</option>
                     {students
-                      .filter((s) => s.email)
+                      .filter((s) => s?.email)
                       .map((s) => (
                         <option key={s.id} value={s.email}>
                           {s.name} ({s.email})
@@ -2396,7 +2407,7 @@ const handleSignUp = (e) => {
 
             {mailAttachment && (
               <div className="photo-preview-box">
-                {mailAttachment.type.startsWith('image/') ? (
+                {mailAttachment.type?.startsWith('image/') ? (
                   <img
                     src={mailAttachment.dataUrl}
                     alt={mailAttachment.name}
@@ -2929,7 +2940,7 @@ const handleSignUp = (e) => {
                           />
                         ) : (
                           <div className="avatar-placeholder">
-                            {student.name.charAt(0).toUpperCase()}
+                            {String(student.name || 'S').charAt(0).toUpperCase()}
                           </div>
                         )}
                         <div className="card-header">
